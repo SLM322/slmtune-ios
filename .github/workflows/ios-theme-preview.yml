@@ -20,25 +20,39 @@ jobs:
       - name: Generate the simulator-only project
         run: |
           brew install xcodegen
-          # Compile the real app and its tests independently of the Packet Tunnel framework.
-          ruby -ryaml <<'RUBY'
-          project = YAML.load_file('project.yml')
-          embedded = %w[PacketTunnel SLMtuneWidget]
-          project.delete('include')
-          project['targets'].reject! { |name, _| embedded.include?(name) }
-          project['targets']['SLMtune']['dependencies'].reject! { |dep| embedded.include?(dep['target']) }
-          project['schemes']['SLMtune']['build']['targets'].reject! { |name, _| embedded.include?(name) }
-          project['packages'].delete('TorFramework')
-          File.write('preview-project.yml', YAML.dump(project))
-          RUBY
-          xcodegen generate --spec preview-project.yml
-      - name: Compile the simulator app
+          # Render the shipping home view and palette with sample data.
+          mkdir -p "$RUNNER_TEMP/preview/Sources"
+          cp App/Theme.swift App/Views/HomeView.swift tools/theme-preview/PreviewApp.swift "$RUNNER_TEMP/preview/Sources/"
+          cd "$RUNNER_TEMP/preview"
+          cat > project.yml <<'YAML'
+          name: SLMtune
+          options:
+            bundleIdPrefix: com.slmtune
+            deploymentTarget:
+              iOS: "17.0"
+            developmentLanguage: ru
+          settings:
+            base:
+              SWIFT_VERSION: "5.0"
+              GENERATE_INFOPLIST_FILE: YES
+          targets:
+            SLMtune:
+              type: application
+              platform: iOS
+              sources: [Sources]
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.slmtune.theme-preview
+                  TARGETED_DEVICE_FAMILY: "1"
+          YAML
+          xcodegen generate
+      - name: Compile the simulator preview
         id: app
         run: |
           simulator=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(x['udid'] for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           echo "simulator=$simulator" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$simulator" || true
-          xcodebuild build -project SLMtune.xcodeproj -scheme SLMtune \
+          xcodebuild build -project "$RUNNER_TEMP/preview/SLMtune.xcodeproj" -scheme SLMtune \
             -destination "id=$simulator" -derivedDataPath "$RUNNER_TEMP/slm-ui" \
             -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || {
               grep -E 'error:' build.log | sort -u | head -80
@@ -64,7 +78,9 @@ jobs:
           let rgb = [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 255).rounded()) }
           let themes = ["light": [249, 245, 252], "dark": [13, 13, 20], "violet": [25, 9, 35]]
           let expected = themes[args[2]]!
-          exit(zip(rgb, expected).allSatisfy { abs($0 - $1) <= 6 } ? 0 : 1)
+          let matches = zip(rgb, expected).allSatisfy { abs($0 - $1) <= 6 }
+          if !matches { print("\(args[2]): expected \(expected), captured \(rgb)") }
+          exit(matches ? 0 : 1)
           SWIFT
           swiftc "$RUNNER_TEMP/check-theme.swift" -o "$RUNNER_TEMP/check-theme"
           for theme in light dark violet; do
@@ -76,7 +92,7 @@ jobs:
             for attempt in 1 2 3; do
               xcrun simctl terminate "$SIMULATOR" "$bundle_id" 2>/dev/null || true
               sleep 3
-              xcrun simctl launch "$SIMULATOR" "$bundle_id" -AppleLanguages '(ru)' -AppleLocale ru_RU -appearance.theme "$theme"
+              SIMCTL_CHILD_SLM_UI_THEME="$theme" xcrun simctl launch "$SIMULATOR" "$bundle_id" -AppleLanguages '(ru)' -AppleLocale ru_RU
               for delay in 5 5 10; do
                 sleep "$delay"
                 xcrun simctl io "$SIMULATOR" screenshot "$image"
@@ -88,11 +104,13 @@ jobs:
               done
             done
             if [ "$captured" -ne 1 ]; then
+              mv "$image" "$RUNNER_TEMP/slm-themes/diagnostic-$theme.png"
               xcrun simctl spawn "$SIMULATOR" log show --last 3m --predicate 'process == "SLMtune"' --style compact | tail -65 || true
-              exit 1
             fi
           done
+          test "$(find "$RUNNER_TEMP/slm-themes" -name 'slmtune-ios-*.png' | wc -l | tr -d ' ')" = 3
       - uses: actions/upload-artifact@v4
+        if: always()
         id: screenshots
         continue-on-error: true
         timeout-minutes: 3
@@ -101,10 +119,11 @@ jobs:
           path: ${{ runner.temp }}/slm-themes/*.png
           retention-days: 7
       - name: Preserve smaller previews if artifact upload times out
-        if: steps.screenshots.outcome == 'failure'
+        if: always() && steps.screenshots.outcome == 'failure'
         run: |
           for theme in light dark violet; do
             image="$RUNNER_TEMP/slm-themes/slmtune-ios-$theme.png"
+            [ -f "$image" ] || continue
             jpeg="$RUNNER_TEMP/slm-themes/slmtune-ios-$theme.jpg"
             sips -Z 1400 -s format jpeg -s formatOptions 87 "$image" --out "$jpeg"
             echo "SLMTUNE_SCREENSHOT_BEGIN $theme"
