@@ -55,10 +55,42 @@ jobs:
           xcrun simctl install "$SIMULATOR" "$app"
           xcrun simctl status_bar "$SIMULATOR" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || true
           mkdir -p "$RUNNER_TEMP/slm-themes"
+          cat > "$RUNNER_TEMP/check-theme.swift" <<'SWIFT'
+          import AppKit
+          let args = CommandLine.arguments
+          let image = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[1])))!
+          let inset = Int(Double(image.pixelsHigh) * 0.68)
+          let color = image.colorAt(x: 12, y: inset)!.usingColorSpace(.sRGB)!
+          let rgb = [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 255).rounded()) }
+          let themes = ["light": [249, 245, 252], "dark": [13, 13, 20], "violet": [25, 9, 35]]
+          let expected = themes[args[2]]!
+          exit(zip(rgb, expected).allSatisfy { abs($0 - $1) <= 6 } ? 0 : 1)
+          SWIFT
+          swiftc "$RUNNER_TEMP/check-theme.swift" -o "$RUNNER_TEMP/check-theme"
           for theme in light dark violet; do
-            xcrun simctl launch --terminate-running-process "$SIMULATOR" "$bundle_id" -AppleLanguages '(ru)' -AppleLocale ru_RU -appearance.theme "$theme"
-            sleep 4
-            xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/slm-themes/slmtune-ios-$theme.png"
+            scheme=dark
+            if [ "$theme" = light ]; then scheme=light; fi
+            xcrun simctl ui "$SIMULATOR" appearance "$scheme"
+            image="$RUNNER_TEMP/slm-themes/slmtune-ios-$theme.png"
+            captured=0
+            for attempt in 1 2 3; do
+              xcrun simctl terminate "$SIMULATOR" "$bundle_id" 2>/dev/null || true
+              sleep 3
+              xcrun simctl launch "$SIMULATOR" "$bundle_id" -AppleLanguages '(ru)' -AppleLocale ru_RU -appearance.theme "$theme"
+              for delay in 5 5 10; do
+                sleep "$delay"
+                xcrun simctl io "$SIMULATOR" screenshot "$image"
+                if "$RUNNER_TEMP/check-theme" "$image" "$theme"; then
+                  echo "Captured $theme in the foreground"
+                  captured=1
+                  break 2
+                fi
+              done
+            done
+            if [ "$captured" -ne 1 ]; then
+              xcrun simctl spawn "$SIMULATOR" log show --last 3m --predicate 'process == "SLMtune"' --style compact | tail -65 || true
+              exit 1
+            fi
           done
       - uses: actions/upload-artifact@v4
         id: screenshots
