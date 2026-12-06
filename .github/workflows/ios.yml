@@ -15,6 +15,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      preview_ipa:
+        description: "Собрать неподписанный тестовый IPA и сохранить в Artifacts"
+        type: boolean
+        default: false
       ipa:
         description: "Собрать IPA для своего iPhone (профиль разработчика)"
         type: boolean
@@ -90,6 +94,7 @@ jobs:
   build-test:
     name: Build and test (simulator)
     needs: cores
+    if: '!inputs.preview_ipa'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -136,13 +141,14 @@ jobs:
   unsigned-ipa:
     name: Unsigned IPA (sign it yourself)
     needs: cores  # not build-test: the IPA should not wait for a simulator runner
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.preview_ipa)
     runs-on: macos-15-intel  # x86 pool: the arm64 macOS runners are short of capacity (cross-builds for arm64 devices)
     timeout-minutes: 45
     permissions:
       contents: write # the rolling "unsigned" release
     env:
       GH_TOKEN: ${{ github.token }}
+      IPA_FILENAME: ${{ inputs.preview_ipa && 'SLMtune-three-themes-unsigned.ipa' || 'SLMtune-unsigned.ipa' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -177,17 +183,21 @@ jobs:
           # The entitlements a re-signer should keep (it takes the rest from your provisioning profile).
           cp PacketTunnel/PacketTunnel.entitlements build/PacketTunnel.entitlements
           cp App/SLMtune.entitlements build/SLMtune.entitlements
-          (cd build/ipa && zip -qry ../SLMtune-unsigned.ipa Payload)
-          ls -la build/SLMtune-unsigned.ipa
+          (cd build/ipa && zip -qry "../$IPA_FILENAME" Payload)
+          ls -la "build/$IPA_FILENAME"
 
       - uses: actions/upload-artifact@v4
-        continue-on-error: true  # the release below is what matters; the artifact store times out at times
+        continue-on-error: ${{ !inputs.preview_ipa }}
         with:
-          name: SLMtune-unsigned-ipa
-          path: build/SLMtune-unsigned.ipa
+          name: ${{ inputs.preview_ipa && 'SLMtune-three-themes-ipa' || 'SLMtune-unsigned-ipa' }}
+          path: |
+            build/${{ env.IPA_FILENAME }}
+            build/SLMtune.entitlements
+            build/PacketTunnel.entitlements
           retention-days: 30
 
       - name: Publish as the "unsigned" release
+        if: github.ref == 'refs/heads/main' && !inputs.preview_ipa
         run: |
           gh release delete unsigned --yes --cleanup-tag 2>/dev/null || true
           printf '%s\n\n%s\n' \
@@ -200,6 +210,7 @@ jobs:
   # extension on the phone at launch, and here its text is visible.
   go-init:
     name: Go cores start as an iOS binary (simulator)
+    if: '!inputs.preview_ipa'
     runs-on: macos-15-intel  # x86 pool: the arm64 macOS runners are short of capacity
     timeout-minutes: 45
     steps:
@@ -239,7 +250,7 @@ jobs:
   # sing-box alone, without Xray / mihomo / Tor: a much smaller VPN extension (iOS kills one above ~50 MB).
   lite-ipa:
     name: Unsigned lite IPA (sing-box only)
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !inputs.preview_ipa
     runs-on: macos-15-intel  # x86 pool: the arm64 macOS runners are short of capacity (cross-builds for arm64 devices)
     timeout-minutes: 60
     permissions:
