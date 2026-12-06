@@ -11,7 +11,7 @@ name: iOS
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/ios-three-themes]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -120,11 +120,36 @@ jobs:
         run: |
           xcodebuild test \
             -project SLMtune.xcodeproj -scheme SLMtune \
+            -derivedDataPath "$RUNNER_TEMP/slm-derived" \
             -destination "id=${{ steps.sim.outputs.id }}" \
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -100; tail -40 build.log; exit 1; }
           grep -E "Executed [0-9]+ tests" build.log | tail -1
+
+      - name: Capture the three themes on iPhone Simulator
+        if: github.ref == 'refs/heads/codex/ios-three-themes'
+        env:
+          SIMULATOR_ID: ${{ steps.sim.outputs.id }}
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          app="$RUNNER_TEMP/slm-derived/Build/Products/Debug-iphonesimulator/SLMtune.app"
+          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          xcrun simctl install "$SIMULATOR_ID" "$app"
+          xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          mkdir -p "$RUNNER_TEMP/slm-themes"
+          for theme in light dark violet; do
+            xcrun simctl launch --terminate-running-process "$SIMULATOR_ID" "$bundle_id" -appearance.theme "$theme"
+            sleep 4
+            xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/slm-themes/slmtune-ios-$theme.png"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/codex/ios-three-themes'
+        with:
+          name: ios-theme-screenshots
+          path: ${{ runner.temp }}/slm-themes/*.png
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -136,7 +161,7 @@ jobs:
   unsigned-ipa:
     name: Unsigned IPA (sign it yourself)
     needs: cores  # not build-test: the IPA should not wait for a simulator runner
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: macos-15-intel  # x86 pool: the arm64 macOS runners are short of capacity (cross-builds for arm64 devices)
     timeout-minutes: 45
     permissions:
@@ -239,7 +264,7 @@ jobs:
   # sing-box alone, without Xray / mihomo / Tor: a much smaller VPN extension (iOS kills one above ~50 MB).
   lite-ipa:
     name: Unsigned lite IPA (sing-box only)
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: macos-15-intel  # x86 pool: the arm64 macOS runners are short of capacity (cross-builds for arm64 devices)
     timeout-minutes: 60
     permissions:
