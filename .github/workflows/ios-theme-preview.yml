@@ -1,0 +1,74 @@
+name: iOS theme preview
+
+on:
+  push:
+    branches: [codex/ios-three-themes]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    name: Build SwiftUI and capture the three themes
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Generate the simulator-only project
+        run: |
+          brew install xcodegen
+          # Compile the real app and its tests independently of the Packet Tunnel framework.
+          ruby -ryaml <<'RUBY'
+          project = YAML.load_file('project.yml')
+          embedded = %w[PacketTunnel SLMtuneWidget]
+          project.delete('include')
+          project['targets'].reject! { |name, _| embedded.include?(name) }
+          project['targets']['SLMtune']['dependencies'].reject! { |dep| embedded.include?(dep['target']) }
+          project['schemes']['SLMtune']['build']['targets'].reject! { |name, _| embedded.include?(name) }
+          project['packages'].delete('TorFramework')
+          File.write('preview-project.yml', YAML.dump(project))
+          RUBY
+          xcodegen generate --spec preview-project.yml
+      - name: Compile the app and run its tests
+        id: app
+        run: |
+          simulator=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(x['udid'] for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "simulator=$simulator" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$simulator" || true
+          xcodebuild test -project SLMtune.xcodeproj -scheme SLMtune \
+            -destination "id=$simulator" -derivedDataPath "$RUNNER_TEMP/slm-ui" \
+            -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || {
+              grep -E 'error:' build.log | sort -u | head -80
+              tail -40 build.log
+              exit 1
+            }
+          grep -E "Executed [0-9]+ tests" build.log | tail -1
+      - name: Capture the home screen
+        env:
+          SIMULATOR: ${{ steps.app.outputs.simulator }}
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" -b
+          app="$RUNNER_TEMP/slm-ui/Build/Products/Debug-iphonesimulator/SLMtune.app"
+          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          xcrun simctl install "$SIMULATOR" "$app"
+          xcrun simctl status_bar "$SIMULATOR" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          mkdir -p "$RUNNER_TEMP/slm-themes"
+          for theme in light dark violet; do
+            xcrun simctl launch --terminate-running-process "$SIMULATOR" "$bundle_id" -AppleLanguages '(ru)' -AppleLocale ru_RU -appearance.theme "$theme"
+            sleep 4
+            xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/slm-themes/slmtune-ios-$theme.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swiftui-build-log
+          path: build.log
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-theme-screenshots
+          path: ${{ runner.temp }}/slm-themes/*.png
+          retention-days: 7
