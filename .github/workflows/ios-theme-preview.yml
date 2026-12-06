@@ -23,6 +23,7 @@ jobs:
           # Render the shipping home view and palette with sample data.
           mkdir -p "$RUNNER_TEMP/preview/Sources"
           cp App/Theme.swift App/Views/HomeView.swift tools/theme-preview/PreviewApp.swift "$RUNNER_TEMP/preview/Sources/"
+          cp -R App/Resources/Assets.xcassets "$RUNNER_TEMP/preview/Sources/"
           cd "$RUNNER_TEMP/preview"
           cat > project.yml <<'YAML'
           name: SLMtune
@@ -34,16 +35,22 @@ jobs:
           settings:
             base:
               SWIFT_VERSION: "5.0"
-              GENERATE_INFOPLIST_FILE: YES
           targets:
             SLMtune:
               type: application
               platform: iOS
               sources: [Sources]
+              info:
+                path: Info.plist
+                properties:
+                  CFBundleDevelopmentRegion: ru
+                  UILaunchScreen:
+                    UIColorName: Ink
               settings:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.slmtune.theme-preview
                   TARGETED_DEVICE_FAMILY: "1"
+                  ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
           YAML
           xcodegen generate
       - name: Compile the simulator preview
@@ -74,8 +81,9 @@ jobs:
           let args = CommandLine.arguments
           let image = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: args[1])))!
           let inset = Int(Double(image.pixelsHigh) * 0.68)
-          let color = image.colorAt(x: 12, y: inset)!.usingColorSpace(.sRGB)!
-          let rgb = [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 255).rounded()) }
+          var samples = Array(repeating: 0, count: image.samplesPerPixel)
+          image.getPixel(&samples, atX: 12, y: inset)
+          let rgb = Array(samples.dropFirst(image.bitmapFormat.contains(.alphaFirst) ? 1 : 0).prefix(3))
           let themes = ["light": [249, 245, 252], "dark": [13, 13, 20], "violet": [25, 9, 35]]
           let expected = themes[args[2]]!
           let matches = zip(rgb, expected).allSatisfy { abs($0 - $1) <= 6 }

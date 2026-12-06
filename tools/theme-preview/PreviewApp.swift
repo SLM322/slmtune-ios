@@ -12,7 +12,10 @@ struct ThemePreviewApp: App {
     var body: some Scene {
         WindowGroup {
             TabView {
-                HomeView().tabItem { Label("Главная", systemImage: "power.circle") }
+                HomeView()
+                    .toolbarBackground(theme.palette.card, for: .tabBar)
+                    .toolbarBackground(.visible, for: .tabBar)
+                    .tabItem { Label("Главная", systemImage: "power.circle") }
                 ServersView(picker: false).tabItem { Label("Серверы", systemImage: "server.rack") }
                 Text("Маршруты").tabItem { Label("Маршруты", systemImage: "arrow.triangle.branch") }
                 Text("Настройки").tabItem { Label("Настройки", systemImage: "gearshape") }
