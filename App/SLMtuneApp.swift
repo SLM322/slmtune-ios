@@ -4,16 +4,16 @@ import SwiftUI
 struct SLMtuneApp: App {
     @StateObject private var state = AppState()
     @Environment(\.scenePhase) private var phase
-
-    init() { Slm.applyAppearance() }
+    @AppStorage(SlmTheme.storageKey) private var theme: SlmTheme = .dark
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(state)
                 .environmentObject(state.vpn)
-                .preferredColorScheme(.dark)
-                .tint(Slm.accent)
+                .environment(\.slm, theme.palette)
+                .preferredColorScheme(theme.colorScheme)
+                .tint(theme.palette.accent)
                 // slmtune://, and vless:// / vmess:// / … when iOS hands such a link to the app.
                 .onOpenURL { url in
                     // slmtune://toggle | connect | disconnect — from the widget; everything else is an import.
@@ -40,21 +40,23 @@ struct SLMtuneApp: App {
 
 struct RootView: View {
     @EnvironmentObject var state: AppState
+    @Environment(\.slm) private var slm
 
     var body: some View {
         TabView {
-            HomeView().tabItem { Label("Главная", systemImage: "power.circle") }
-            NavigationStack { ServersView() }.tabItem { Label("Серверы", systemImage: "server.rack") }
-            NavigationStack { RoutingView() }.tabItem { Label("Маршруты", systemImage: "arrow.triangle.branch") }
-            NavigationStack { SettingsView() }.tabItem { Label("Настройки", systemImage: "gearshape") }
+            tab(HomeView()).tabItem { Label("Главная", systemImage: "power.circle") }
+            tab(NavigationStack { ServersView() }).tabItem { Label("Серверы", systemImage: "server.rack") }
+            tab(NavigationStack { RoutingView() }).tabItem { Label("Маршруты", systemImage: "arrow.triangle.branch") }
+            tab(NavigationStack { SettingsView() }).tabItem { Label("Настройки", systemImage: "gearshape") }
         }
         .overlay(alignment: .bottom) {
             if let t = state.toast {
                 Text(t)
                     .font(.callout)
                     .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Slm.card2, in: Capsule())
-                    .overlay(Capsule().stroke(Slm.line))
+                    .foregroundStyle(slm.text)
+                    .background(slm.card2, in: Capsule())
+                    .overlay(Capsule().stroke(slm.line))
                     .padding(.bottom, 64)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .onTapGesture { state.toast = nil }
@@ -73,5 +75,11 @@ struct RootView: View {
         } message: {
             Text(state.pendingSubscriptionURL ?? "")
         }
+    }
+
+    private func tab<Content: View>(_ screen: Content) -> some View {
+        screen
+            .toolbarBackground(slm.card, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
     }
 }

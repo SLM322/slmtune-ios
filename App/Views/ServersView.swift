@@ -2,6 +2,7 @@ import PhotosUI
 import SwiftUI
 
 struct ServersView: View {
+    @Environment(\.slm) private var slm
     var picker = false
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
@@ -56,10 +57,10 @@ struct ServersView: View {
     @ViewBuilder private var content: some View {
         if state.settings.servers.isEmpty {
             VStack(spacing: 14) {
-                Image(systemName: "server.rack").font(.system(size: 44)).foregroundStyle(Slm.accent2)
+                Image(systemName: "server.rack").font(.system(size: 44)).foregroundStyle(slm.accent2)
                 Text("Серверов пока нет").font(.headline)
                 Text("Скопируйте ссылку vless://, ss://, hysteria2:// … или ссылку на подписку и нажмите «Из буфера», либо отсканируйте QR-код.")
-                    .font(.subheadline).foregroundStyle(Slm.text2).multilineTextAlignment(.center)
+                    .font(.subheadline).foregroundStyle(slm.text2).multilineTextAlignment(.center)
                 HStack {
                     Button { pasteFromClipboard() } label: { Label("Из буфера", systemImage: "doc.on.clipboard") }
                         .buttonStyle(.borderedProminent)
@@ -69,7 +70,7 @@ struct ServersView: View {
             }
             .padding(32)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Slm.ink)
+            .background(slm.ink)
         } else {
             SlmList {
                 ForEach(sections, id: \.id) { sec in
@@ -101,11 +102,11 @@ struct ServersView: View {
         let active = s.id == state.activeServer?.id
         return HStack(spacing: 12) {
             Image(systemName: active ? "checkmark.circle.fill" : (s.kind == "group" ? "square.stack.3d.up" : "circle"))
-                .foregroundStyle(active ? Slm.accent2 : Slm.text3)
+                .foregroundStyle(active ? slm.accent2 : slm.text3)
             VStack(alignment: .leading, spacing: 2) {
-                Text(s.title).foregroundStyle(Slm.text).lineLimit(1)
+                Text(s.title).foregroundStyle(slm.text).lineLimit(1)
                 Text(ShareLinks.describe(s) + (s.viaId.isEmpty ? "" : " · " + L("каскад")))
-                    .font(.caption).foregroundStyle(Slm.text2).lineLimit(1)
+                    .font(.caption).foregroundStyle(slm.text2).lineLimit(1)
             }
             Spacer()
             ping(s.pingMs)
@@ -124,9 +125,9 @@ struct ServersView: View {
     @ViewBuilder private func ping(_ ms: Int) -> some View {
         switch ms {
         case -1: EmptyView()
-        case -2: Text("нет ответа").font(.caption).foregroundStyle(Slm.err)
-        case -3: Text("UDP").font(.caption).foregroundStyle(Slm.text3)
-        default: Text(L("%d мс", ms)).font(.caption.monospacedDigit()).foregroundStyle(ms < 150 ? Slm.ok : (ms < 400 ? Slm.warn : Slm.err))
+        case -2: Text("нет ответа").font(.caption).foregroundStyle(slm.err)
+        case -3: Text("UDP").font(.caption).foregroundStyle(slm.text3)
+        default: Text(L("%d мс", ms)).font(.caption.monospacedDigit()).foregroundStyle(ms < 150 ? slm.ok : (ms < 400 ? slm.warn : slm.err))
         }
     }
 
@@ -158,6 +159,7 @@ struct ServersView: View {
 }
 
 struct PasteLinksView: View {
+    @Environment(\.slm) private var slm
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -169,13 +171,13 @@ struct PasteLinksView: View {
                     .font(.system(.footnote, design: .monospaced))
                     .scrollContentBackground(.hidden)
                     .padding(8)
-                    .background(Slm.card, in: RoundedRectangle(cornerRadius: 12))
+                    .background(slm.card, in: RoundedRectangle(cornerRadius: 12))
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 Hint("По одной ссылке на строку, ссылка на подписку, slmtune:// или конфиг WireGuard ([Interface] … [Peer]).")
             }
             .padding()
-            .background(Slm.ink)
+            .background(slm.ink)
             .navigationTitle("Вставить ссылки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

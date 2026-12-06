@@ -26,6 +26,7 @@ enum QRCode {
 
 /// Camera QR scanner (needs NSCameraUsageDescription).
 struct QRScannerView: View {
+    @Environment(\.slm) private var slm
     let onCode: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var denied = false
@@ -35,9 +36,9 @@ struct QRScannerView: View {
             ZStack {
                 if denied {
                     VStack(spacing: 12) {
-                        Image(systemName: "camera.fill").font(.largeTitle).foregroundStyle(Slm.accent2)
+                        Image(systemName: "camera.fill").font(.largeTitle).foregroundStyle(slm.accent2)
                         Text("Нет доступа к камере").font(.headline)
-                        Text("Разрешите камеру для SLMtune в Настройках iOS.").foregroundStyle(Slm.text2)
+                        Text("Разрешите камеру для SLMtune в Настройках iOS.").foregroundStyle(slm.text2)
                         Button("Открыть Настройки") {
                             if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
                         }
@@ -45,7 +46,7 @@ struct QRScannerView: View {
                     .padding()
                 } else {
                     CameraScanner(onCode: onCode, onDenied: { denied = true }).ignoresSafeArea()
-                    RoundedRectangle(cornerRadius: 24).stroke(Slm.accent2, lineWidth: 3).frame(width: 250, height: 250)
+                    RoundedRectangle(cornerRadius: 24).stroke(slm.accent2, lineWidth: 3).frame(width: 250, height: 250)
                 }
             }
             .background(Color.black)
@@ -122,6 +123,7 @@ final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsD
 
 /// A share link as text + QR code, for moving a server to another device.
 struct ShareServerView: View {
+    @Environment(\.slm) private var slm
     let link: String
     @Environment(\.dismiss) private var dismiss
 
@@ -132,7 +134,7 @@ struct ShareServerView: View {
                     Image(uiImage: img).interpolation(.none).resizable().scaledToFit()
                         .frame(maxWidth: 280).padding(12).background(Color.white, in: RoundedRectangle(cornerRadius: 16))
                 }
-                Text(link).font(.system(.caption, design: .monospaced)).foregroundStyle(Slm.text2).lineLimit(4).textSelection(.enabled)
+                Text(link).font(.system(.caption, design: .monospaced)).foregroundStyle(slm.text2).lineLimit(4).textSelection(.enabled)
                 HStack {
                     Button { UIPasteboard.general.string = link } label: { Label("Копировать", systemImage: "doc.on.doc") }
                         .buttonStyle(.borderedProminent)
@@ -143,7 +145,7 @@ struct ShareServerView: View {
             }
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Slm.ink)
+            .background(slm.ink)
             .navigationTitle("Поделиться")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }

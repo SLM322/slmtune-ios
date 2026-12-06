@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SubscriptionsView: View {
+    @Environment(\.slm) private var slm
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var url = ""
@@ -29,13 +30,13 @@ struct SubscriptionsView: View {
                             HStack {
                                 Text(sub.name.isEmpty ? sub.url : sub.name).font(.headline)
                                 Spacer()
-                                Text(L("%d серв.", sub.count)).font(.caption).foregroundStyle(Slm.text2)
+                                Text(L("%d серв.", sub.count)).font(.caption).foregroundStyle(slm.text2)
                             }
                             let info = Subscriptions.describe(sub)
-                            if !info.isEmpty { Text(info).font(.caption).foregroundStyle(Slm.accent2) }
-                            if let e = sub.lastError { Text(e).font(.caption).foregroundStyle(Slm.err) }
+                            if !info.isEmpty { Text(info).font(.caption).foregroundStyle(slm.accent2) }
+                            if let e = sub.lastError { Text(e).font(.caption).foregroundStyle(slm.err) }
                             if let d = sub.lastUpdate {
-                                Text(L("Обновлено: %@", d.formatted(date: .abbreviated, time: .shortened))).font(.caption2).foregroundStyle(Slm.text3)
+                                Text(L("Обновлено: %@", d.formatted(date: .abbreviated, time: .shortened))).font(.caption2).foregroundStyle(slm.text3)
                             }
                             Toggle("Обновлять автоматически", isOn: $sub.autoUpdate).font(.footnote)
                         }
@@ -43,7 +44,7 @@ struct SubscriptionsView: View {
                             Button(role: .destructive) { delete(sub) } label: { Label("Удалить", systemImage: "trash") }
                             Button { Task { var s = sub; busy = true; await state.refresh(&s); busy = false } } label: {
                                 Label("Обновить", systemImage: "arrow.clockwise")
-                            }.tint(Slm.accent)
+                            }.tint(slm.accent)
                         }
                     }
                 }

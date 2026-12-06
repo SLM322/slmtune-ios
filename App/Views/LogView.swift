@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Журнал: sing-box, the extra cores and Tor, from the App Group log files the extension writes.
 struct LogView: View {
+    @Environment(\.slm) private var slm
     @EnvironmentObject var vpn: VPNController
     @State private var lines: [LogLine] = []
     @State private var filter = ""
@@ -20,15 +21,15 @@ struct LogView: View {
             List(shown) { l in
                 Text(l.text)
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(l.level == "error" ? Slm.err : (l.level == "warn" ? Slm.warn : Slm.text2))
+                    .foregroundStyle(l.level == "error" ? slm.err : (l.level == "warn" ? slm.warn : slm.text2))
                     .textSelection(.enabled)
-                    .listRowBackground(Slm.ink)
+                    .listRowBackground(slm.ink)
                     .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
                     .id(l.id)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(Slm.ink)
+            .background(slm.ink)
             .searchable(text: $filter, prompt: Text("Поиск в журнале"))
             .onReceive(timer) { _ in
                 reload()

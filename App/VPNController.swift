@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import NetworkExtension
 import WidgetKit
@@ -117,8 +118,12 @@ final class VPNController: ObservableObject {
         out.append("Профиль: \(manager == nil ? "нет" : "есть"), настройки в профиле: \((p?.providerConfiguration?["settings"] as? Data)?.count ?? 0) байт, по требованию: \(manager?.isOnDemandEnabled == true ? "да" : "нет")")
         let a = TrafficMonitor.counters()
         try? await Task.sleep(nanoseconds: 2_000_000_000)
-        let b = TrafficMonitor.counters()
-        out.append("utun за 2 с: принято \(b.0 &- a.0) байт, отправлено \(b.1 &- a.1) байт")
+        if let a, let b = TrafficMonitor.counters() {
+            let change = b.delta(since: a)
+            out.append("utun за 2 с: принято \(change.received) байт, отправлено \(change.sent) байт")
+        } else {
+            out.append("utun за 2 с: счётчики недоступны")
+        }
         out.append("")
         out.append("Ответ расширения:")
         out.append(await ask("diag") ?? "НЕТ ОТВЕТА (расширение не запущено или не отвечает на сообщения)")

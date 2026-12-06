@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ServerDetailView: View {
+    @Environment(\.slm) private var slm
     let id: String
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
@@ -58,7 +59,7 @@ struct ServerDetailView: View {
                 Button("Удалить", role: .destructive) { state.remove([s.id]); dismiss() }
             }
         } else {
-            Text("Сервер удалён").foregroundStyle(Slm.text2)
+            Text("Сервер удалён").foregroundStyle(slm.text2)
         }
     }
 
@@ -77,6 +78,7 @@ struct IdentifiedString: Identifiable { let value: String; var id: String { valu
 
 /// A group of servers behind one entry: sing-box urltest picks the fastest (or keeps one until it fails).
 struct GroupEditorView: View {
+    @Environment(\.slm) private var slm
     @State var group: Server
     let isNew: Bool
     @EnvironmentObject var state: AppState
@@ -101,10 +103,10 @@ struct GroupEditorView: View {
                         if on { group.members.removeAll { $0 == s.id } } else { group.members.append(s.id) }
                     } label: {
                         HStack {
-                            Image(systemName: on ? "checkmark.square.fill" : "square").foregroundStyle(on ? Slm.accent2 : Slm.text3)
+                            Image(systemName: on ? "checkmark.square.fill" : "square").foregroundStyle(on ? slm.accent2 : slm.text3)
                             VStack(alignment: .leading) {
-                                Text(s.title).foregroundStyle(Slm.text)
-                                Text(ShareLinks.describe(s)).font(.caption).foregroundStyle(Slm.text2)
+                                Text(s.title).foregroundStyle(slm.text)
+                                Text(ShareLinks.describe(s)).font(.caption).foregroundStyle(slm.text2)
                             }
                         }
                     }

@@ -341,3 +341,13 @@
 "сохраняю лимиты" = "saving limits";
 "обнуляю трафик %@" = "resetting traffic of %@";
 "Такой пользователь уже есть." = "That user already exists.";
+"Внешний вид" = "Appearance";
+"Тема" = "Theme";
+"Светлая" = "Light";
+"Тёмная" = "Dark";
+"Фиолетовая" = "Violet";
+"Трафик" = "Traffic";
+"Входящий" = "Download";
+"Исходящий" = "Upload";
+"Выбрать сервер" = "Choose a server";
+"Блокировки" = "Blocked";

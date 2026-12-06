@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RoutingView: View {
+    @Environment(\.slm) private var slm
     @EnvironmentObject var state: AppState
 
     var body: some View {
@@ -43,7 +44,7 @@ struct RoutingView: View {
                         })) {
                         VStack(alignment: .leading) {
                             Text(LocalizedStringKey(b.title))
-                            Text(LocalizedStringKey(b.note)).font(.caption).foregroundStyle(Slm.text2)
+                            Text(LocalizedStringKey(b.note)).font(.caption).foregroundStyle(slm.text2)
                         }
                     }
                 }
@@ -99,7 +100,7 @@ struct RoutingView: View {
         if !ids.isEmpty {
             HStack {
                 let ready = ids.allSatisfy { Lists.has(Lists.ruleFile($0)) }
-                Image(systemName: ready ? "checkmark.circle" : "exclamationmark.triangle").foregroundStyle(ready ? Slm.ok : Slm.warn)
+                Image(systemName: ready ? "checkmark.circle" : "exclamationmark.triangle").foregroundStyle(ready ? slm.ok : slm.warn)
                 Text(LocalizedStringKey(ready ? "Списки загружены" : "Списки ещё не загружены")).font(.footnote)
                 Spacer()
                 Button {
@@ -115,6 +116,7 @@ struct RoutingView: View {
 }
 
 struct ServicesView: View {
+    @Environment(\.slm) private var slm
     let group: ServiceDef.Group
     @EnvironmentObject var state: AppState
 
@@ -130,7 +132,7 @@ struct ServicesView: View {
                         })) {
                         VStack(alignment: .leading) {
                             Text(LocalizedStringKey(d.name))
-                            if !d.note.isEmpty { Text(LocalizedStringKey(d.note)).font(.caption).foregroundStyle(Slm.text2) }
+                            if !d.note.isEmpty { Text(LocalizedStringKey(d.note)).font(.caption).foregroundStyle(slm.text2) }
                         }
                     }
                 }
@@ -147,6 +149,7 @@ struct ServicesView: View {
 }
 
 struct CustomRulesView: View {
+    @Environment(\.slm) private var slm
     @EnvironmentObject var state: AppState
     @State private var editing: CustomRule?
 
@@ -158,7 +161,7 @@ struct CustomRulesView: View {
                         Toggle("", isOn: $r.enabled).labelsHidden()
                         VStack(alignment: .leading) {
                             Text(r.name.isEmpty ? (r.domains.first ?? r.ips.first ?? L("Правило")) : r.name)
-                            Text(LocalizedStringKey(actionTitle(r.action))).font(.caption).foregroundStyle(Slm.text2)
+                            Text(LocalizedStringKey(actionTitle(r.action))).font(.caption).foregroundStyle(slm.text2)
                         }
                         Spacer()
                         Button { editing = r } label: { Image(systemName: "pencil") }.buttonStyle(.borderless)

@@ -2,6 +2,7 @@ import SwiftUI
 
 /// «Мои серверы»: your own VPS set up over SSH — protocols, users with limits, links for the app and others.
 struct MyServersView: View {
+    @Environment(\.slm) private var slm
     @EnvironmentObject var state: AppState
     @State private var adding = false
 
@@ -12,7 +13,7 @@ struct MyServersView: View {
                     NavigationLink { MyServerView(session: ServerSession(s)) } label: {
                         VStack(alignment: .leading) {
                             Text(s.title)
-                            Text("\(s.user)@\(s.host):\(s.port)").font(.caption).foregroundStyle(Slm.text2)
+                            Text("\(s.user)@\(s.host):\(s.port)").font(.caption).foregroundStyle(slm.text2)
                         }
                     }
                 }
@@ -65,6 +66,7 @@ private struct AddMyServer: View {
 }
 
 struct MyServerView: View {
+    @Environment(\.slm) private var slm
     @EnvironmentObject var state: AppState
     @StateObject var session: ServerSession
     @State private var pendingKey: String?
@@ -92,7 +94,7 @@ struct MyServerView: View {
                 usersSection(cfg)
                 toolsSection
             }
-            if let error { Text(error).foregroundStyle(Slm.err).slmRow() }
+            if let error { Text(error).foregroundStyle(slm.err).slmRow() }
         }
         .navigationTitle(session.server.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -225,11 +227,11 @@ struct MyServerView: View {
                         Text(u.name).font(.headline)
                         Spacer()
                         Text(LocalizedStringKey(stateTitle(c.state(u, today: today)))).font(.caption)
-                            .foregroundStyle(c.state(u, today: today) == "on" ? Slm.ok : Slm.warn)
+                            .foregroundStyle(c.state(u, today: today) == "on" ? slm.ok : slm.warn)
                     }
                     Text("↑ \(human(UInt64(usage.up)))  ↓ \(human(UInt64(usage.down)))" + (u.limit > 0 ? " / \(human(UInt64(u.limit)))" : "")
                          + (u.expires.isEmpty ? "" : " · " + L("до %@", u.expires)))
-                        .font(.caption).foregroundStyle(Slm.text2)
+                        .font(.caption).foregroundStyle(slm.text2)
                     HStack {
                         Button("В приложение") {
                             let list = c.profiles(host: session.server.host, user: u, label: session.server.title)
@@ -335,6 +337,7 @@ struct MyServerView: View {
 }
 
 private struct SessionLog: View {
+    @Environment(\.slm) private var slm
     @ObservedObject var session: ServerSession
     @Environment(\.dismiss) private var dismiss
 
@@ -344,7 +347,7 @@ private struct SessionLog: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(session.log.enumerated()), id: \.offset) { i, l in
-                            Text(l).font(.system(size: 11, design: .monospaced)).foregroundStyle(l.hasPrefix("—") ? Slm.accent2 : Slm.text2).id(i)
+                            Text(l).font(.system(size: 11, design: .monospaced)).foregroundStyle(l.hasPrefix("—") ? slm.accent2 : slm.text2).id(i)
                         }
                     }
                     .padding()
@@ -352,7 +355,7 @@ private struct SessionLog: View {
                 }
                 .onChange(of: session.log.count) { n in proxy.scrollTo(n - 1, anchor: .bottom) }
             }
-            .background(Slm.ink)
+            .background(slm.ink)
             .navigationTitle("Журнал сервера")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }

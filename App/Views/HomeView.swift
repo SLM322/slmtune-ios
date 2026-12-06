@@ -2,142 +2,231 @@ import NetworkExtension
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.slm) private var slm
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject var state: AppState
     @EnvironmentObject var vpn: VPNController
     @StateObject private var traffic = TrafficMonitor()
     @State private var showServers = false
+    @State private var changingConnection = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22) {
-                    header
-                    PowerButton(on: vpn.status == .connected, busy: busy) { toggle() }
-                        .padding(.top, 8)
-                    Text(LocalizedStringKey(statusText))
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(vpn.status == .connected ? Slm.ok : Slm.text2)
-                    if let since = vpn.connectedSince {
-                        Text(since, style: .timer).font(.footnote.monospacedDigit()).foregroundStyle(Slm.text3)
-                    }
-                    if let e = vpn.lastError {
-                        Text(verbatim: e).font(vpn.crashReport == nil ? .footnote : .caption2.monospaced())
-                            .foregroundStyle(Slm.err)
-                            .multilineTextAlignment(vpn.crashReport == nil ? .center : .leading).padding(.horizontal)
-                            .textSelection(.enabled)
-                        if let report = vpn.crashReport {
-                            ShareLink(item: report) { Label("Поделиться отчётом", systemImage: "square.and.arrow.up") }
-                                .font(.footnote)
-                        }
-                    }
-                    serverCard
-                    if vpn.status == .connected { speedCard }
+                VStack(spacing: 12) {
+                    connectionCard
+                    if let error = vpn.lastError { errorCard(error) }
+                    if connected { speedCard }
                     presetCard
+                    NavigationLink { MyServersView() } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "externaldrive.connected.to.line.below").foregroundStyle(slm.accent2)
+                            Text("Мои серверы").font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(slm.text3)
+                        }
+                        .padding(14)
+                        .foregroundStyle(slm.text)
+                        .slmPanel()
+                    }
+                    .buttonStyle(.plain)
                 }
-                .padding()
+                .frame(maxWidth: 520)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
             }
-            .background(Slm.ink)
+            .background(slm.ink)
             .navigationTitle("SLMtune")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(slm.ink, for: .navigationBar)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    (Text("SLM").foregroundColor(slm.accent2) + Text("tune").foregroundColor(slm.text))
+                        .font(.title3.weight(.heavy))
+                        .accessibilityLabel("SLMtune")
+                }
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    NavigationLink { ConnectionsView() } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
-                        .disabled(vpn.status != .connected)
-                    NavigationLink { LogView() } label: { Image(systemName: "doc.text.magnifyingglass") }
+                    NavigationLink { ConnectionsView() } label: {
+                        Image(systemName: "point.3.connected.trianglepath.dotted").accessibilityLabel("Соединения")
+                    }
+                    .disabled(!connected)
+                    NavigationLink { LogView() } label: {
+                        Image(systemName: "doc.text.magnifyingglass").accessibilityLabel("Журнал")
+                    }
                 }
             }
             .sheet(isPresented: $showServers) { NavigationStack { ServersView(picker: true) } }
         }
-        .onChange(of: vpn.status) { traffic.run($0 == .connected) }
-        .onAppear { traffic.run(vpn.status == .connected) }
+        .onChange(of: connected) { _, isConnected in traffic.run(isConnected) }
+        .onAppear { traffic.run(connected) }
     }
 
-    private var busy: Bool { [.connecting, .disconnecting, .reasserting].contains(vpn.status) }
+    private var connected: Bool { vpn.status == .connected }
+    private var busy: Bool { changingConnection || [.connecting, .disconnecting, .reasserting].contains(vpn.status) }
 
-    private var statusText: String {
+    private var statusText: LocalizedStringKey {
         switch vpn.status {
-        case .connected: return "Подключено"
-        case .connecting: return "Подключение…"
-        case .disconnecting: return "Отключение…"
-        case .reasserting: return "Переподключение…"
-        default: return "Не подключено"
+        case .connected: "Подключено"
+        case .connecting: "Подключение…"
+        case .disconnecting: "Отключение…"
+        case .reasserting: "Переподключение…"
+        default: "Не подключено"
         }
     }
 
-    private var header: some View {
-        HStack {
-            (Text("SLM").foregroundColor(Slm.accent2) + Text("tune").foregroundColor(Slm.text))
-                .font(.largeTitle.weight(.heavy))
-            Spacer()
-            if state.settings.killSwitch {
-                Label("Kill switch", systemImage: "lock.shield").font(.caption).foregroundStyle(Slm.ok)
-            }
+    private var statusBadge: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(connected ? slm.ok : (busy ? slm.warn : slm.text3))
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+            Text(statusText).font(.caption.weight(.semibold))
         }
+        .foregroundStyle(connected ? slm.ok : slm.text2)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(connected ? slm.okBg : slm.tint, in: Capsule())
+    }
+
+    private var connectionCard: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                statusBadge
+                Spacer(minLength: 0)
+                if let since = vpn.connectedSince {
+                    Text(since, style: .timer)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(slm.text2)
+                }
+                if state.settings.killSwitch {
+                    Image(systemName: "lock.shield")
+                        .foregroundStyle(slm.ok)
+                        .accessibilityLabel("Kill switch")
+                }
+            }
+            ZStack {
+                NeonLights().frame(height: 75)
+                PowerButton(on: connected, busy: busy, action: toggle)
+            }
+            serverPicker
+        }
+        .padding(14)
+        .slmPanel(radius: 22)
     }
 
     private func toggle() {
+        guard !busy else { return }
+        changingConnection = true
         Task {
+            defer { changingConnection = false }
             if vpn.isOn { await vpn.disconnect() } else { await vpn.connect(state.settings) }
         }
     }
 
-    private var serverCard: some View {
+    private var serverPicker: some View {
         Button { showServers = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "globe").font(.title2).foregroundStyle(Slm.accent2)
+            HStack(spacing: 10) {
+                Image(systemName: "globe")
+                    .font(.title3)
+                    .foregroundStyle(slm.accent2)
+                    .frame(width: 36, height: 36)
+                    .background(slm.tint, in: RoundedRectangle(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(state.activeServer?.title ?? L("Сервер не выбран")).font(.headline).foregroundStyle(Slm.text).lineLimit(1)
-                    if let s = state.activeServer {
-                        let hops = Outbounds.hops(state.settings, s)
-                        Text(hops.isEmpty ? ShareLinks.describe(s) : (hops.map(\.title) + [s.title]).joined(separator: " → "))
-                            .font(.caption).foregroundStyle(Slm.text2).lineLimit(1)
+                    Text(state.activeServer?.title ?? L("Сервер не выбран"))
+                        .font(.headline)
+                        .foregroundStyle(slm.text)
+                    if let server = state.activeServer {
+                        Text(serverSubtitle(server))
+                            .font(.caption)
+                            .foregroundStyle(slm.text2)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     } else {
-                        Text("Добавьте сервер на вкладке «Серверы»").font(.caption).foregroundStyle(Slm.text2)
+                        Text("Добавьте сервер на вкладке «Серверы»")
+                            .font(.caption)
+                            .foregroundStyle(slm.text2)
                     }
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Slm.text3)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(slm.text3)
             }
-            .padding(14)
-            .background(Slm.card, in: RoundedRectangle(cornerRadius: 14))
+            .padding(10)
+            .background(slm.card2, in: RoundedRectangle(cornerRadius: 13))
         }
         .buttonStyle(.plain)
+        .accessibilityHint("Выбрать сервер")
+    }
+
+    private func serverSubtitle(_ server: Server) -> String {
+        let hops = Outbounds.hops(state.settings, server)
+        return hops.isEmpty ? ShareLinks.describe(server) : (hops.map(\.title) + [server.title]).joined(separator: " → ")
     }
 
     private var speedCard: some View {
-        HStack {
-            stat("arrow.down", human(traffic.down) + L("/с"), human(traffic.totalDown))
-            Divider().frame(height: 36).overlay(Slm.line)
-            stat("arrow.up", human(traffic.up) + L("/с"), human(traffic.totalUp))
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Трафик").font(.subheadline.weight(.semibold)).foregroundStyle(slm.text)
+            layout {
+                stat("arrow.down", "Входящий", speed: traffic.down, total: traffic.totalDown, tint: slm.ok)
+                stat("arrow.up", "Исходящий", speed: traffic.up, total: traffic.totalUp, tint: slm.accent2)
+            }
         }
         .padding(14)
-        .background(Slm.card, in: RoundedRectangle(cornerRadius: 14))
+        .slmPanel()
     }
 
-    private func stat(_ icon: String, _ speed: String, _ total: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).foregroundStyle(Slm.accent2)
-            VStack(alignment: .leading) {
-                Text(speed).font(.headline.monospacedDigit())
-                Text(total).font(.caption).foregroundStyle(Slm.text3)
+    private func stat(_ icon: String, _ title: LocalizedStringKey, speed: UInt64, total: UInt64, tint: Color) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: icon).foregroundStyle(tint).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.caption2).foregroundStyle(slm.text2)
+                Text(human(speed) + L("/с")).font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(slm.text)
+                Text(human(total)).font(.caption).foregroundStyle(slm.text3)
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private var presetCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Через VPN").font(.subheadline.weight(.semibold)).foregroundStyle(Slm.text2)
-            Picker("Через VPN", selection: $state.settings.preset) {
-                Text("Все сайты").tag(Preset.all)
-                Text("Кроме РФ").tag(Preset.exceptRu)
-                Text("Заблокированное").tag(Preset.blocked)
+            Text("Через VPN").font(.subheadline.weight(.semibold)).foregroundStyle(slm.text)
+            if typeSize.isAccessibilitySize {
+                presetPicker(compact: false).pickerStyle(.menu)
+            } else {
+                presetPicker(compact: true).pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
-            Toggle("ИИ всегда через VPN", isOn: $state.settings.aiViaVpn)
+            Toggle("ИИ всегда через VPN", isOn: $state.settings.aiViaVpn).tint(slm.button)
         }
         .padding(14)
-        .background(Slm.card, in: RoundedRectangle(cornerRadius: 14))
+        .slmPanel()
+    }
+
+    private func presetPicker(compact: Bool) -> some View {
+        Picker("Через VPN", selection: $state.settings.preset) {
+            Text("Все сайты").tag(Preset.all)
+            Text("Кроме РФ").tag(Preset.exceptRu)
+            Text(LocalizedStringKey(compact ? "Блокировки" : "Заблокированное"))
+                .accessibilityLabel("Заблокированное")
+                .tag(Preset.blocked)
+        }
+    }
+
+    private func errorCard(_ error: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: error).font(vpn.crashReport == nil ? .footnote : .caption2.monospaced())
+                .foregroundStyle(slm.err)
+                .textSelection(.enabled)
+            if let report = vpn.crashReport {
+                ShareLink(item: report) { Label("Поделиться отчётом", systemImage: "square.and.arrow.up") }
+                    .font(.footnote)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .slmPanel()
     }
 }

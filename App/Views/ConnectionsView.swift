@@ -3,6 +3,7 @@ import SwiftUI
 /// Соединения: the live list from sing-box's Clash API inside the extension (127.0.0.1, with a secret),
 /// the same data as the Windows Connections window. Swipe to close one.
 struct ConnectionsView: View {
+    @Environment(\.slm) private var slm
     @EnvironmentObject var vpn: VPNController
     @State private var list: [Conn] = []
     @State private var totals = (up: Int64(0), down: Int64(0))
@@ -28,9 +29,9 @@ struct ConnectionsView: View {
     var body: some View {
         SlmList {
             if vpn.status != .connected {
-                Text("VPN выключен — соединений нет.").foregroundStyle(Slm.text2).slmRow()
+                Text("VPN выключен — соединений нет.").foregroundStyle(slm.text2).slmRow()
             } else if let error {
-                Text(error).foregroundStyle(Slm.err).slmRow()
+                Text(error).foregroundStyle(slm.err).slmRow()
             } else {
                 Section {
                     LabeledContent(L("Всего"), value: "↓ \(human(UInt64(max(0, totals.down))))  ↑ \(human(UInt64(max(0, totals.up))))")
@@ -43,13 +44,13 @@ struct ConnectionsView: View {
                             HStack {
                                 Text(c.host).font(.subheadline).lineLimit(1)
                                 Spacer()
-                                Text(c.network.uppercased()).font(.caption2).foregroundStyle(Slm.text3)
+                                Text(c.network.uppercased()).font(.caption2).foregroundStyle(slm.text3)
                             }
                             HStack(spacing: 8) {
-                                Text(c.chain).font(.caption).foregroundStyle(c.chain == "direct" ? Slm.text2 : Slm.accent2)
-                                if !c.rule.isEmpty { Text(c.rule).font(.caption2).foregroundStyle(Slm.text3).lineLimit(1) }
+                                Text(c.chain).font(.caption).foregroundStyle(c.chain == "direct" ? slm.text2 : slm.accent2)
+                                if !c.rule.isEmpty { Text(c.rule).font(.caption2).foregroundStyle(slm.text3).lineLimit(1) }
                                 Spacer()
-                                Text("↓\(human(UInt64(max(0, c.down)))) ↑\(human(UInt64(max(0, c.up))))").font(.caption2.monospacedDigit()).foregroundStyle(Slm.text2)
+                                Text("↓\(human(UInt64(max(0, c.down)))) ↑\(human(UInt64(max(0, c.up))))").font(.caption2.monospacedDigit()).foregroundStyle(slm.text2)
                             }
                         }
                         .swipeActions {

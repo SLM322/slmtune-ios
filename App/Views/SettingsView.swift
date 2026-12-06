@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var vpn: VPNController
+    @AppStorage(SlmTheme.storageKey) private var theme: SlmTheme = .dark
     @State private var newWifi = ""
     @State private var showConfig = false
     @State private var confirmRemove = false
@@ -12,6 +13,15 @@ struct SettingsView: View {
 
     var body: some View {
         SlmList {
+            Section("Внешний вид") {
+                Picker("Тема", selection: $theme) {
+                    ForEach(SlmTheme.allCases) { option in
+                        Label(option.title, systemImage: option.symbol).tag(option)
+                    }
+                }
+            }
+            .slmRow()
+
             Section {
                 Toggle("Kill switch", isOn: $state.settings.killSwitch)
                 if state.settings.killSwitch {
@@ -147,6 +157,7 @@ struct SettingsView: View {
 /// The config the extension would build now (passwords hidden).
 private struct ConfigPreview: View {
     @EnvironmentObject var state: AppState
+    @Environment(\.slm) private var slm
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -155,7 +166,7 @@ private struct ConfigPreview: View {
                 Text(text).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding()
             }
-            .background(Slm.ink)
+            .background(slm.ink)
             .navigationTitle("config.json")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }

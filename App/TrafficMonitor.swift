@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Speed on the main screen: byte counters of the utun interfaces (the tunnel), read once a second.
@@ -10,14 +11,15 @@ final class TrafficMonitor: ObservableObject {
     @Published private(set) var totalUp: UInt64 = 0
 
     private var timer: Timer?
-    private var start: (UInt64, UInt64)?
-    private var last: (UInt64, UInt64)?
+    private var last: TrafficSample?
+
+    deinit { timer?.invalidate() }
 
     func run(_ on: Bool) {
+        guard on != (timer != nil) else { return }
         timer?.invalidate()
         timer = nil
-        start = nil
-        last = nil
+        last = on ? Self.counters() : nil
         down = 0; up = 0; totalDown = 0; totalUp = 0
         guard on else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -26,18 +28,28 @@ final class TrafficMonitor: ObservableObject {
     }
 
     private func tick() {
-        let now = Self.counters()
-        if start == nil { start = now }
-        if let last { down = now.0 &- last.0; up = now.1 &- last.1 }
-        if let start { totalDown = now.0 &- start.0; totalUp = now.1 &- start.1 }
+        guard let now = Self.counters() else {
+            last = nil
+            down = 0
+            up = 0
+            return
+        }
+        if let last {
+            let change = now.delta(since: last)
+            down = change.received
+            up = change.sent
+            totalDown += change.received
+            totalUp += change.sent
+        }
         last = now
     }
 
     /// (received, sent) over all utun interfaces.
-    nonisolated static func counters() -> (UInt64, UInt64) {
+    nonisolated static func counters() -> TrafficSample? {
         var rx: UInt64 = 0, tx: UInt64 = 0
+        var found = false
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return (0, 0) }
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
         defer { freeifaddrs(ifaddr) }
         var p: UnsafeMutablePointer<ifaddrs>? = first
         while let cur = p {
@@ -45,12 +57,13 @@ final class TrafficMonitor: ObservableObject {
             if let addr = a.ifa_addr, addr.pointee.sa_family == UInt8(AF_LINK),
                String(cString: a.ifa_name).hasPrefix("utun"), let data = a.ifa_data {
                 let d = data.assumingMemoryBound(to: if_data.self).pointee
+                found = true
                 rx += UInt64(d.ifi_ibytes)
                 tx += UInt64(d.ifi_obytes)
             }
             p = a.ifa_next
         }
-        return (rx, tx)
+        return found ? TrafficSample(received: rx, sent: tx) : nil
     }
 }
 

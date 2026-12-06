@@ -3,6 +3,16 @@ import XCTest
 @testable import SLMShared // SwiftPM on Linux (scripts/linux-check.sh); in Xcode the sources are compiled in
 #endif
 
+final class TrafficSampleTests: XCTestCase {
+    func testReadingsAcrossCounterReset() {
+        let before = TrafficSample(received: 72_000, sent: 9_000)
+        let reset = TrafficSample(received: 1_000, sent: 9_400)
+        let next = TrafficSample(received: 1_900, sent: 9_600)
+        XCTAssertEqual(reset.delta(since: before), TrafficSample(received: 0, sent: 400))
+        XCTAssertEqual(next.delta(since: reset), TrafficSample(received: 900, sent: 200))
+    }
+}
+
 /// Logic tests for the code shared by the app and the extension: share links → servers → sing-box config.
 /// Run on a Mac: `xcodebuild test -scheme SLMtune -destination 'platform=iOS Simulator,name=iPhone 15'`.
 final class ShareLinksTests: XCTestCase {
