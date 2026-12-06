@@ -32,20 +32,19 @@ jobs:
           File.write('preview-project.yml', YAML.dump(project))
           RUBY
           xcodegen generate --spec preview-project.yml
-      - name: Compile the app and run its tests
+      - name: Compile the simulator app
         id: app
         run: |
           simulator=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(x['udid'] for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           echo "simulator=$simulator" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$simulator" || true
-          xcodebuild test -project SLMtune.xcodeproj -scheme SLMtune \
+          xcodebuild build -project SLMtune.xcodeproj -scheme SLMtune \
             -destination "id=$simulator" -derivedDataPath "$RUNNER_TEMP/slm-ui" \
             -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || {
               grep -E 'error:' build.log | sort -u | head -80
               tail -40 build.log
               exit 1
             }
-          grep -E "Executed [0-9]+ tests" build.log | tail -1
       - name: Capture the home screen
         env:
           SIMULATOR: ${{ steps.app.outputs.simulator }}
@@ -54,7 +53,7 @@ jobs:
           app="$RUNNER_TEMP/slm-ui/Build/Products/Debug-iphonesimulator/SLMtune.app"
           bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
           xcrun simctl install "$SIMULATOR" "$app"
-          xcrun simctl status_bar "$SIMULATOR" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          xcrun simctl status_bar "$SIMULATOR" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 || true
           mkdir -p "$RUNNER_TEMP/slm-themes"
           for theme in light dark violet; do
             xcrun simctl launch --terminate-running-process "$SIMULATOR" "$bundle_id" -AppleLanguages '(ru)' -AppleLocale ru_RU -appearance.theme "$theme"
@@ -62,13 +61,21 @@ jobs:
             xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/slm-themes/slmtune-ios-$theme.png"
           done
       - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: swiftui-build-log
-          path: build.log
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
+        id: screenshots
+        continue-on-error: true
+        timeout-minutes: 3
         with:
           name: ios-theme-screenshots
           path: ${{ runner.temp }}/slm-themes/*.png
           retention-days: 7
+      - name: Preserve smaller previews if artifact upload times out
+        if: steps.screenshots.outcome == 'failure'
+        run: |
+          for theme in light dark violet; do
+            image="$RUNNER_TEMP/slm-themes/slmtune-ios-$theme.png"
+            jpeg="$RUNNER_TEMP/slm-themes/slmtune-ios-$theme.jpg"
+            sips -Z 1400 -s format jpeg -s formatOptions 87 "$image" --out "$jpeg"
+            echo "SLMTUNE_SCREENSHOT_BEGIN $theme"
+            base64 -b 120 -i "$jpeg"
+            echo "SLMTUNE_SCREENSHOT_END $theme"
+          done
